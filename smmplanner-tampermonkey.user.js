@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMMplanner Helper
 // @namespace    https://smmplanner.com/
-// @version      3.4.0
+// @version      3.4.1
 // @updateURL    https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @description  Автовыбор страниц и копирование заголовка со всеми опубликованными ссылками.
@@ -16,7 +16,7 @@
   'use strict';
   if (window !== top || window.__postHelperV2) return;
   window.__postHelperV2 = true;
-  const version = '3.4.0';
+  const version = '3.4.1';
   let busy = false, editorSequence = 0;
   const installed = new WeakSet(), handled = new WeakSet();
   const existingPostIntents = new WeakMap();
@@ -1032,7 +1032,7 @@
 .ph-skin .ph-new-post.ph-existing-post .ph-editor-footer>button[ng-click="remove()"]{grid-column:2;justify-self:end;color:#9a5550}
 
 /* Flatten presentation only: native post elements, scopes and handlers stay in place. */
-.ph-skin .post-list.ph-card-grid{display:grid!important;grid-template-columns:4px 90px minmax(0,1fr) 340px 4px;column-gap:16px;row-gap:0;isolation:isolate}
+.ph-skin .post-list.ph-card-grid{display:grid!important;grid-template-columns:4px 90px minmax(0,1fr) 280px 4px;column-gap:16px;row-gap:0;isolation:isolate}
 .ph-skin .post-list.ph-card-grid>post:is(.ph-news-head,.ph-news-body),.ph-skin .ph-card-grid post:is(.ph-news-head,.ph-news-body) .post-list-item,.ph-skin .ph-card-grid post:is(.ph-news-head,.ph-news-body) .center{display:contents!important}
 .ph-skin .ph-card-grid>post.ph-news-head::before{content:"";display:block;grid-column:1/-1;grid-row:var(--ph-card-start)/span var(--ph-card-span);background:#fff;border-radius:14px;z-index:0;pointer-events:none}
 .ph-skin .ph-card-grid>post.ph-news-head::after{content:"";display:block;grid-column:1/-1;grid-row:var(--ph-card-gap);height:16px;pointer-events:none}
@@ -1044,7 +1044,9 @@
 .ph-skin .ph-card-grid .ph-news-title{-webkit-line-clamp:3;overflow-wrap:anywhere;line-height:1.55!important}
 .ph-skin .ph-card-grid .ph-news-footer{justify-content:flex-start;width:100%;margin-top:12px;padding:0!important;gap:6px}
 .ph-skin .ph-card-grid .ph-news-copy{width:100%;min-height:40px}
-.ph-skin .ph-card-grid post:is(.ph-news-head,.ph-news-body) .info{grid-column:4!important;grid-row:var(--ph-info-row)!important;grid-template-columns:minmax(0,1fr) 62px 28px 24px!important;gap:8px!important;align-self:center;position:relative!important;z-index:1;padding:0!important;min-height:52px!important}
+.ph-skin .ph-card-grid post:is(.ph-news-head,.ph-news-body) .info{grid-column:4!important;grid-row:var(--ph-info-row)!important;grid-template-columns:minmax(0,1fr) 68px!important;gap:12px!important;align-self:center;position:relative!important;z-index:1;padding:0!important;min-height:52px!important}
+.ph-skin post:is(.ph-news-head,.ph-news-body) .info>.ph-native-edit,.ph-skin post:is(.ph-news-head,.ph-news-body) .info>.ph-row-tools{display:none!important}
+.ph-skin post:is(.ph-news-head,.ph-news-body) .info>.time>span:first-child{font-size:14px!important;font-weight:650!important;color:var(--ph-ink);font-variant-numeric:tabular-nums}
 .ph-skin .ph-card-grid post.ph-news-head .info{margin-top:18px!important}
 .ph-skin .ph-card-grid post.ph-news-tail .info{margin-bottom:18px!important}
 .ph-skin .ph-card-grid .info>.ph-native-edit{width:28px;height:32px;padding:6px!important}
@@ -1054,9 +1056,9 @@
 .ph-skin .post-list.ph-card-grid>post:not(.ph-news-head):not(.ph-news-body){grid-column:1/-1;grid-row:var(--ph-card-start);margin-bottom:16px}
 .ph-skin .post-list.ph-card-grid>:not(post){grid-column:1/-1}
 @media(max-width:1050px){
- .ph-skin .post-list.ph-card-grid{grid-template-columns:4px 80px minmax(0,1fr) 300px 4px;column-gap:12px}
+ .ph-skin .post-list.ph-card-grid{grid-template-columns:4px 80px minmax(0,1fr) 260px 4px;column-gap:12px}
  .ph-skin .ph-card-grid post.ph-news-head .publication-img,.ph-skin .ph-card-grid .publication-img>div[afkl-lazy-image],.ph-skin .ph-card-grid .publication-img img{width:80px!important}
- .ph-skin .ph-card-grid post:is(.ph-news-head,.ph-news-body) .info{grid-template-columns:minmax(0,1fr) 58px 26px 24px!important;gap:6px!important}
+ .ph-skin .ph-card-grid post:is(.ph-news-head,.ph-news-body) .info{grid-template-columns:minmax(0,1fr) 68px!important;gap:10px!important}
 }
 @media(max-width:850px){
  .ph-skin .post-list.ph-card-grid{grid-template-columns:4px 80px minmax(0,1fr) 4px;column-gap:12px}
