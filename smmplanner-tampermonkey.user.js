@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMMplanner Helper
 // @namespace    https://smmplanner.com/
-// @version      3.5.2
+// @version      3.5.3
 // @updateURL    https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @description  Автовыбор страниц и копирование заголовка со всеми опубликованными ссылками.
@@ -16,7 +16,7 @@
   'use strict';
   if (window !== top || window.__postHelperV2) return;
   window.__postHelperV2 = true;
-  const version = '3.5.2';
+  const version = '3.5.3';
   let busy = false, editorSequence = 0;
   const installed = new WeakSet(), handled = new WeakSet();
   const existingPostIntents = new WeakMap();
@@ -1282,6 +1282,7 @@
 .ph-shell-skin .ph-clean-header>[class^="_header__content_"]{box-sizing:border-box;width:100%;max-width:none;margin-inline:0;padding-left:var(--ph-header-left,24px)!important;padding-right:var(--ph-header-right,24px)!important}
 .ph-shell-skin.ph-form-open,.ph-shell-skin.ph-form-open body{overflow:hidden!important;overscroll-behavior:none}
 .ph-shell-skin [id^="carrotquest"],.ph-shell-skin #carrot-messenger-collapsed-frame{box-shadow:none!important;filter:none!important}
+.ph-shell-skin #intercom-btn,.ph-shell-skin #intercom-btn:hover,.ph-shell-skin #intercom-btn:focus,.ph-shell-skin #intercom-btn:active{box-shadow:none!important;filter:none!important}
 .ph-shell-skin .ph-clean-nav div,.ph-shell-skin .ph-clean-nav button,.ph-shell-skin .ph-clean-nav span{background-color:transparent!important;color:inherit!important}
 .ph-shell-skin .ph-clean-nav .tabler-icon-menu-2{stroke:#526575!important}
 .ph-shell-skin .ph-clean-nav,.ph-shell-skin .ph-clean-nav *,.ph-shell-skin .ph-clean-nav::before,.ph-shell-skin .ph-clean-nav::after{box-shadow:none!important;filter:none!important}
