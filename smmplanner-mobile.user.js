@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMMplanner — мобильный редактор
 // @namespace    post-helper-mobile
-// @version      1.2.0
+// @version      1.3.0
 // @description  iPhone: вставка текста, автовыбор страниц, заголовки видео и опубликованные ссылки.
 // @match        https://smmplanner.com/home/new_posts*
 // @match        https://smmplanner.com/home/post_v3*
@@ -16,7 +16,7 @@
 (() => {
   'use strict';
   if (window !== top || window.__postHelperMobile) return;
-  window.__postHelperMobile = '1.2.0';
+  window.__postHelperMobile = '1.3.0';
   const forms = new WeakMap();
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   function mark(node, name) { if (node && !node.classList.contains(name)) node.classList.add(name); }
@@ -229,6 +229,52 @@
     for (const id of ids) state.titles.set(id, title);
     c.actions.updateForm(form => { for (const m of form.media) if (ids.includes(m.uid)) m.title = title; });
   }
+  function parsePoll(text) {
+    const lines = String(text || '').split(/[\r\n\u2028\u2029]+/).map(line => line.trim()).filter(Boolean);
+    if (lines.length < 3) throw Error('Нужна тема опроса и минимум два варианта, каждый с новой строки.');
+    if (lines.length > 21) throw Error('В опросе может быть не больше 20 вариантов ответа.');
+    return { question: lines[0], answers: lines.slice(1) };
+  }
+  function fillPoll(value, data) {
+    value.question.text = data.question;
+    value.answers = data.answers.map((text, index) => ({ ...value.answers[index], text }));
+    value.anonymous_allow_vote = true;
+  }
+  function pollPaste(state, c) {
+    const poll = c.state.form.attachments?.poll;
+    if (!poll?.enabled || !poll.value?.question || !Array.isArray(poll.value.answers)) return;
+    const modal = state.editor.closest('[role="dialog"]');
+    const question = modal?.querySelector('textarea[placeholder="Название опроса"]');
+    if (!question || question.disabled || question.readOnly) return;
+    if (!state.pollAnonymousDefault && !c.state.existingPostProject?.id) {
+      state.pollAnonymousDefault = true;
+      if (!poll.value.anonymous_allow_vote) c.actions.updateForm(form => { form.attachments.poll.value.anonymous_allow_vote = true; });
+    }
+    if (modal.querySelector('.phm-poll-actions')) return;
+    const row = document.createElement('div'); row.className = 'phm-poll-actions';
+    const message = document.createElement('span'); message.setAttribute('role', 'status');
+    const paste = button('Вставить опрос', async () => {
+      if (paste.disabled) return;
+      paste.disabled = true; message.textContent = '';
+      try {
+        const data = parsePoll(await navigator.clipboard.readText());
+        if (!question.isConnected || !state.editor.isConnected) return;
+        const ctx = context(state.editor), current = ctx?.state.form.attachments?.poll;
+        if (!current?.enabled || !current.value?.question || !Array.isArray(current.value.answers)) return;
+        const value = current.value;
+        if ((value.question.text.trim() || value.answers.some(answer => answer.text.trim())) && !window.confirm('Заменить тему и варианты уже заполненного опроса?')) return;
+        ctx.actions.updateForm(form => { fillPoll(form.attachments.poll.value, data); });
+        message.textContent = `Вставлено вариантов: ${data.answers.length}`;
+      } catch (error) {
+        message.textContent = error.name === 'NotAllowedError' ? 'Разрешите вставку из буфера и повторите попытку.' : error.message;
+      } finally { paste.disabled = false; }
+    }, 'phm-poll-paste');
+    row.append(paste, message);
+    const control = question.closest('.MuiFormControl-root') || question.parentElement;
+    const label = control.previousElementSibling;
+    (label?.textContent.includes('Название опроса') ? label : control).before(row);
+  }
+
   function adapt(editor) {
     const modal = editor.closest('[role="dialog"]'), inner = modal?.querySelector('[class*="_main__content__inner_"]'), c = context(editor);
     if (!modal || !inner || !c) return;
@@ -246,7 +292,7 @@
       forms.delete(modal); state = null;
     }
     if (!state) {
-      state = { editor, inner, titles: previous?.titles || new Map(), autoDone: previous?.autoDone }; forms.set(modal, state);
+      state = { editor, inner, titles: previous?.titles || new Map(), autoDone: previous?.autoDone, pollAnonymousDefault: previous?.pollAnonymousDefault }; forms.set(modal, state);
       mark(rowOf(editor, inner), 'phm-text-row');
       const field = editor.parentElement; mark(field, 'phm-field');
       const toolbar = field.querySelector('.MuiGrid-container'); mark(toolbar, 'phm-hidden');
@@ -290,7 +336,7 @@
     }
     mark(editor.parentElement.querySelector('.MuiGrid-container'), 'phm-hidden');
     if (state.paste.textContent !== label) state.paste.textContent = label;
-    autoSelect(state, c); autoVideo(state, c); settings(state, c);
+    autoSelect(state, c); autoVideo(state, c); settings(state, c); pollPaste(state, c);
     const media = rowOf(inner.querySelector('input[type="file"][accept*="video"]'), inner);
     if (media) {
       mark(media, 'phm-media');
@@ -388,7 +434,12 @@
     .phm-copy-dialog{width:calc(100% - 48px);max-width:460px;padding:20px;border:0;border-radius:16px;font:16px/1.5 Arial,sans-serif}.phm-copy-dialog::backdrop{background:#0006}.phm-copy-dialog textarea{box-sizing:border-box;width:100%;min-height:220px;font:16px/1.5 Arial,sans-serif;border:1px solid #cdd1da;border-radius:10px;padding:12px}.phm-copy-dialog .phm-button{margin-top:12px;width:100%}
     @media(min-width:900px){.phm-editor{max-width:760px!important;margin:24px!important}.phm-content{padding-left:24px!important;padding-right:24px!important}}
   `;
-  const style = document.createElement('style'); style.textContent = css; document.head.append(style);
+  const style = document.createElement('style'); style.textContent = css + `
+    .phm-poll-actions{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+    .phm-poll-paste{width:100%;min-height:46px;padding:10px 14px;border:1px solid #cbd1df;border-radius:11px;background:#f7f8fc;color:#303b4b;font:400 15px/1.4 system-ui,-apple-system,sans-serif;cursor:pointer}
+    .phm-poll-paste:disabled{opacity:.55;cursor:wait}.phm-poll-paste:focus-visible{outline:2px solid #8795a3;outline-offset:3px}
+    .phm-poll-actions [role=status]{font:400 13px/1.4 system-ui,sans-serif;color:#526070}.phm-poll-actions [role=status]:empty{display:none}
+  `; document.head.append(style);
   let pending = false;
   function scan() {
     pending = false;

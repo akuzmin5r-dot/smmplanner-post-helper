@@ -9,3 +9,17 @@ for (const value of ['', 'Тема', 'Тема\nОтвет']) assert.throws(() =
 assert.equal(parse('Тема\n' + Array.from({length:20}, (_, i) => 'Ответ ' + i).join('\n')).answers.length, 20);
 assert.throws(() => parse('Тема\n' + Array(21).fill('Ответ').join('\n')), /не больше 20/);
 console.log('PASS: poll parsing preserves text, skips blanks, accepts Unicode line separators and validates answer count');
+const mobile = fs.readFileSync(path.join(__dirname, '..', 'smmplanner-mobile.user.js'), 'utf8');
+const phone = {};
+vm.runInNewContext(mobile.slice(mobile.indexOf('  function parsePoll('), mobile.indexOf('  function pollPaste(')) + ';this.parse=parsePoll;this.fill=fillPoll;', phone);
+const value = {question:{text:'Old',extra:true},answers:[{text:'A',id:1},{text:'B',id:2},{text:'C',id:3}],anonymous_allow_vote:false,result_after_voting:true,single_choices:true};
+phone.fill(value, phone.parse('Question?\n\nYes\nNo'));
+assert.equal(value.question.text, 'Question?');
+assert.equal(value.question.extra, true);
+assert.deepEqual(Array.from(value.answers, a=>a.text), ['Yes','No']);
+assert.equal(value.answers[0].id, 1);
+assert.equal(value.anonymous_allow_vote, true);
+assert.equal(value.result_after_voting, true);
+assert.equal(value.single_choices, true);
+assert.throws(()=>phone.parse('Missing answers'), /минимум два/);
+console.log('PASS: phone poll replacement removes excess answers, enables anonymity and preserves unrelated options');
