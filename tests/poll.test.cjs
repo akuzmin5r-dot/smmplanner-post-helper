@@ -1,0 +1,11 @@
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), assert = require('node:assert/strict');
+const source = fs.readFileSync(path.join(__dirname, '..', 'smmplanner-tampermonkey.user.js'), 'utf8');
+const context = {};
+vm.runInNewContext(source.slice(source.indexOf('  function parsePoll('), source.indexOf('  function addPollPaste(')) + ';this.parse = parsePoll;', context);
+const parse = value => JSON.parse(JSON.stringify(context.parse(value)));
+assert.deepEqual(parse('  Тема?\r\n\r\n Ответ один \nОтвет два\nОтвет три\n'), { question: 'Тема?', answers: ['Ответ один', 'Ответ два', 'Ответ три'] });
+assert.deepEqual(parse('Тема\u2029Первый\u2028Второй'), { question: 'Тема', answers: ['Первый', 'Второй'] });
+for (const value of ['', 'Тема', 'Тема\nОтвет']) assert.throws(() => parse(value), /минимум два/);
+assert.equal(parse('Тема\n' + Array.from({length:20}, (_, i) => 'Ответ ' + i).join('\n')).answers.length, 20);
+assert.throws(() => parse('Тема\n' + Array(21).fill('Ответ').join('\n')), /не больше 20/);
+console.log('PASS: poll parsing preserves text, skips blanks, accepts Unicode line separators and validates answer count');

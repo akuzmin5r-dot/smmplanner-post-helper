@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMMplanner Helper
 // @namespace    https://smmplanner.com/
-// @version      3.4.2
+// @version      3.5.0
 // @updateURL    https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @description  Автовыбор страниц и копирование заголовка со всеми опубликованными ссылками.
@@ -16,7 +16,7 @@
   'use strict';
   if (window !== top || window.__postHelperV2) return;
   window.__postHelperV2 = true;
-  const version = '3.4.2';
+  const version = '3.5.0';
   let busy = false, editorSequence = 0;
   const installed = new WeakSet(), handled = new WeakSet();
   const existingPostIntents = new WeakMap();
@@ -920,6 +920,65 @@
     }
   }
 
+  function parsePoll(text) {
+    const lines = String(text || '').split(/[\r\n\u2028\u2029]+/).map(line => line.trim()).filter(Boolean);
+    if (lines.length < 3) throw Error('Нужна тема опроса и минимум два варианта, каждый с новой строки.');
+    if (lines.length > 21) throw Error('В опросе может быть не больше 20 вариантов ответа.');
+    return { question: lines[0], answers: lines.slice(1) };
+  }
+
+  function addPollPaste(doc, modal) {
+    const poll = modal.querySelector('poll'), question = poll?.querySelector('textarea[ng-model="$parent.question"]');
+    if (!question || poll.querySelector('.ph-poll-actions')) return;
+    const options = () => [...poll.querySelectorAll('input[ng-model="variants.list[$index].title"]')];
+    const anonymous = () => poll.querySelector('input[ng-model="options.anonymous_allow_vote"]');
+    const row = doc.createElement('div'); row.className = 'ph-poll-actions';
+    const paste = doc.createElement('button'); paste.type = 'button'; paste.className = 'ph-copy'; paste.textContent = 'Вставить опрос';
+    const status = doc.createElement('span'); status.className = 'ph-status'; status.setAttribute('role', 'status');
+    row.append(paste, status); question.closest('.form-group').before(row);
+    if (newModal(doc) === modal && !poll.dataset.phAnonymousDefault) {
+      poll.dataset.phAnonymousDefault = 'true';
+      const checkbox = anonymous(); if (checkbox && !checkbox.checked) checkbox.click();
+    }
+    paste.onclick = async event => {
+      event.preventDefault(); event.stopPropagation();
+      if (paste.disabled) return;
+      paste.disabled = true; status.textContent = '';
+      try {
+        if (!navigator.clipboard?.readText) throw Error('Браузер не разрешает чтение буфера.');
+        const data = parsePoll(await navigator.clipboard.readText());
+        if (!poll.isConnected || !question.isConnected) return;
+        if ((question.value.trim() || options().some(input => input.value.trim())) && !doc.defaultView.confirm('Заменить тему и варианты уже заполненного опроса?')) return;
+        const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+        while (options().length < data.answers.length) {
+          const count = options().length, add = poll.querySelector('[ng-click="variants.addNew()"]');
+          if (!add) throw Error('Не удалось добавить варианты. Проверьте ограничения опроса.');
+          add.click(); await tick();
+          if (!poll.isConnected) return;
+          if (options().length <= count) throw Error('Редактор не добавил поле варианта. Повторите попытку.');
+        }
+        while (options().length > data.answers.length) {
+          const count = options().length, remove = [...poll.querySelectorAll('[ng-click="variants.remove($index)"]')].at(-1);
+          if (!remove) throw Error('Не удалось убрать лишние поля вариантов.');
+          remove.click(); await tick();
+          if (!poll.isConnected) return;
+          if (options().length >= count) throw Error('Редактор не удалил лишнее поле.');
+        }
+        const write = (input, value) => {
+          input.value = value;
+          input.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
+          input.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }));
+        };
+        write(question, data.question);
+        options().forEach((input, index) => write(input, data.answers[index]));
+        const checkbox = anonymous(); if (checkbox && !checkbox.checked) checkbox.click();
+        status.textContent = `Вставлено вариантов: ${data.answers.length}`;
+      } catch (error) {
+        status.textContent = error.name === 'NotAllowedError' ? 'Разрешите доступ к буферу обмена и повторите вставку.' : error.message;
+      } finally { paste.disabled = false; }
+    };
+  }
+
   function installDrop(doc) {
     const forwarded = new WeakSet();
     let active = null;
@@ -966,6 +1025,7 @@
 .ph-copy,.ph-paste{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 14px;border:1px solid #d9dee4;border-radius:9px;background:#fff;color:#34414b;font:400 13px/1.4 system-ui,sans-serif;cursor:pointer;box-sizing:border-box}
 .ph-icon{width:18px;height:18px;flex:none}.ph-status,.ph-paste-status,.ph-note{font:400 12px/1.5 system-ui,sans-serif;color:#65727d}.ph-status:empty,.ph-paste-status:empty{display:none}.ph-copy:disabled,.ph-paste:disabled{opacity:.5;cursor:wait}.ph-copy:hover,.ph-paste:hover{background:#f3f5f7}.ph-copy:focus-visible,.ph-paste:focus-visible{outline:2px solid #7c8c9b;outline-offset:3px}.ph-undo-notice{display:flex;gap:8px;align-items:center}.ph-undo-notice button{font:inherit}
 .ph-paste-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.ph-poll-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
 .ph-file-drag .modal-content::after{content:"";position:absolute;inset:0;z-index:10;border:2px dashed #8795a3;border-radius:inherit;pointer-events:none;box-sizing:border-box}
 .ph-skin{--ph-paper:#fff;--ph-canvas:#f2f4f6;--ph-ink:#27323c;--ph-muted:#65727d;--ph-line:#e0e4e8;--ph-yellow:#ffe39a;background:var(--ph-canvas);color:var(--ph-ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .ph-skin body{font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ph-ink);background:var(--ph-canvas)}
@@ -1126,7 +1186,7 @@
       styleNews(doc);
       const m=modalOf(doc);
       if(m){
-        addPaste(doc,m); enhanceEditor(doc,m); enhanceSchedule(doc,m); enhanceClose(m); styleComposer(doc,m);
+        addPaste(doc,m); addPollPaste(doc,m); enhanceEditor(doc,m); enhanceSchedule(doc,m); enhanceClose(m); styleComposer(doc,m);
         if(newModal(doc)===m){syncVideoTitle(doc,m);applyDefaults(doc,m);}
       }
     }
