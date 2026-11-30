@@ -1,0 +1,21 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.join(__dirname,'..','smmplanner-tampermonkey.user.js'),'utf8');
+const sandbox={setTimeout};
+vm.runInNewContext(source.slice(source.indexOf('  async function publishImmediately('),source.indexOf('  function enhanceEditor('))+';this.run=publishImmediately;',sandbox);
+(async()=>{
+  const calls=[];
+  const modal={isConnected:true,classList:{contains:()=>false}};
+  const native={disabled:false,isConnected:true,click:()=>calls.push('submit')};
+  const now={click:()=>calls.push('set-time-now')};
+  assert.equal(await sandbox.run(modal,native,now),true);
+  assert.deepEqual(calls,['set-time-now','submit']);
+  calls.length=0;native.disabled=true;
+  assert.equal(await sandbox.run(modal,native,now),false);assert.equal(calls.length,0);
+  native.disabled=false;modal.classList.contains=()=>true;
+  assert.equal(await sandbox.run(modal,native,now),false);assert.equal(calls.length,0);
+  modal.classList.contains=()=>false;
+  assert.equal(await sandbox.run(modal,native,{click:()=>{native.disabled=true}}),false);assert.equal(calls.length,0);
+  native.disabled=false;modal.isConnected=false;
+  assert.equal(await sandbox.run(modal,native,now),false);assert.equal(calls.length,0);
+  console.log('PASS: publish-now sets time before submission and respects validation, existing posts and closed forms; no real publication');
+})().catch(e=>{console.error(e);process.exitCode=1});

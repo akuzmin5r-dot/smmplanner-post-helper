@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMMplanner Helper
 // @namespace    https://smmplanner.com/
-// @version      3.5.3
+// @version      3.6.0
 // @updateURL    https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @description  Автовыбор страниц и копирование заголовка со всеми опубликованными ссылками.
@@ -16,7 +16,7 @@
   'use strict';
   if (window !== top || window.__postHelperV2) return;
   window.__postHelperV2 = true;
-  const version = '3.5.3';
+  const version = '3.6.0';
   let busy = false, editorSequence = 0;
   const installed = new WeakSet(), handled = new WeakSet();
   const existingPostIntents = new WeakMap();
@@ -616,6 +616,15 @@
     }
   }
 
+  async function publishImmediately(modal, native, now) {
+    if (!modal.isConnected || modal.classList.contains('ph-existing-post') || native.disabled || !now) return false;
+    now.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (!modal.isConnected || modal.classList.contains('ph-existing-post') || native.disabled || !native.isConnected) return false;
+    native.click();
+    return true;
+  }
+
   function enhanceEditor(doc, modal) {
     const native = modal.querySelector('.modal-footer button[ng-click="ok()"]');
     const cancel = modal.querySelector('.modal-footer button[ng-click="closeWithConfirm()"]');
@@ -629,6 +638,22 @@
     modal.classList.add('ph-new-post');
     modal.classList.toggle('ph-existing-post', modal.dataset.phExistingSession === 'true' || titleOf(modal).includes('Редактирование поста'));
     native.parentElement.classList.add('ph-editor-footer');
+    let immediate = native.parentElement.querySelector('.ph-publish-now');
+    if (!immediate) {
+      immediate = doc.createElement('button'); immediate.type = 'button'; immediate.className = 'ph-publish-now'; immediate.textContent = 'Опубликовать сейчас';
+      immediate.onclick = async event => {
+        event.preventDefault(); event.stopPropagation();
+        if (immediate.disabled || immediate.dataset.busy) return;
+        immediate.dataset.busy = 'true'; immediate.disabled = true;
+        try { await publishImmediately(modal, native, modal.querySelector('[ng-click="setUnifiedTimeNow()"]')); }
+        finally { delete immediate.dataset.busy; immediate.disabled = native.disabled; }
+      };
+      native.parentElement.append(immediate);
+    }
+    const showImmediate = !modal.classList.contains('ph-existing-post') && readSettings(doc).skin !== false;
+    immediate.hidden = !showImmediate;
+    native.parentElement.classList.toggle('ph-three-actions', showImmediate);
+    if (!immediate.dataset.busy) immediate.disabled = native.disabled || !modal.querySelector('[ng-click="setUnifiedTimeNow()"]');
     photo.classList.add('ph-main-media');
     media.classList.add('ph-media-tools');
     const poll = media.querySelector('button[ng-click="poll.toggle()"]');
@@ -791,7 +816,7 @@
       if (line.parentElement === group || line.nextElementSibling !== group) group.before(line);
     }
     if (!native.dataset.phOriginalLabel) native.dataset.phOriginalLabel = native.textContent;
-    const label = enabled ? (modal.dataset.phExistingSession === 'true' || titleOf(modal).includes('Редактирование поста') ? 'Сохранить изменения' : 'Опубликовать пост') : native.dataset.phOriginalLabel;
+    const label = enabled ? (modal.dataset.phExistingSession === 'true' || titleOf(modal).includes('Редактирование поста') ? 'Сохранить изменения' : 'Запланировать пост') : native.dataset.phOriginalLabel;
     if (native.textContent !== label) native.textContent = label;
     const more = modal.querySelector('.ph-more'), settings = modal.querySelector('.ph-extra-options'), picker = modal.querySelector('.ph-page-picker');
     if (more && settings && picker && picker.parentElement === settings.parentElement && enabled) {
@@ -1127,7 +1152,7 @@
 .ph-skin .ph-new-post .ph-media-tools[data-has-poll=false]{grid-template-columns:44px minmax(0,1fr)}
 .ph-skin .ph-new-post .ph-paste-feedback{display:flex;min-height:0;margin:0 0 12px;padding:0;border:0;background:none}.ph-skin .ph-new-post .ph-paste-feedback:has(.ph-paste-status:empty){display:none!important}
 .ph-skin .ph-new-post .ph-schedule-block{padding:0!important;margin:18px 0 12px!important;border:0!important;background:none!important;box-shadow:none!important}.ph-skin .ph-new-post .ph-schedule-block>.control-label,.ph-skin .ph-new-post .ph-schedule-block>.el-divider-light{display:none!important}
-.ph-skin .ph-new-post .ph-time-tools{display:flex;float:none!important;position:static!important;justify-content:flex-start;align-items:center;gap:8px;margin:0 0 10px!important;padding:0!important}.ph-skin .ph-new-post .ph-time-tools>.glyphicon,.ph-skin .ph-new-post .ph-time-tools>span:not([ng-click]){display:none!important}.ph-skin .ph-new-post .ph-time-tools>.dashed-link{display:inline-flex;align-items:center;min-height:36px;padding:7px 10px;border:1px solid #d9dee4;border-radius:8px;color:#586570;background:#fff;font:400 12px/1.4 system-ui,sans-serif;text-decoration:none}
+.ph-skin .ph-new-post .ph-time-tools{display:flex;float:none!important;position:static!important;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 10px!important;padding:0!important}.ph-skin .ph-new-post .ph-time-tools>.glyphicon,.ph-skin .ph-new-post .ph-time-tools>span:not([ng-click]){display:none!important}.ph-skin .ph-new-post .ph-time-tools>.dashed-link{display:inline-flex;align-items:center;min-height:36px;padding:7px 10px;border:1px solid #d9dee4;border-radius:8px;color:#586570;background:#fff;font:400 12px/1.4 system-ui,sans-serif;text-decoration:none}
 .ph-skin .ph-new-post .ph-schedule-table{display:block;width:100%!important;border:0!important;outline:none!important;background:none!important;border-collapse:separate}.ph-skin .ph-new-post .ph-schedule-table>tbody{display:grid;gap:8px}.ph-skin .ph-new-post .ph-schedule-row{display:grid;grid-template-columns:minmax(150px,1fr) auto 24px;gap:12px;align-items:center;padding:10px 12px!important;margin:0!important;border:0!important;border-radius:10px;background:#f6f7f9!important}
 .ph-skin .ph-new-post .ph-schedule-row>td{display:block;min-width:0;width:auto!important;padding:0!important;border:0!important;background:none!important;vertical-align:middle}.ph-skin .ph-new-post .ph-schedule-page{font-size:13px;color:#34414b}.ph-skin .ph-new-post .ph-schedule-time{white-space:nowrap;display:flex;gap:5px;align-items:center;font-size:12px;color:#71808d}
 .ph-skin .ph-new-post .ph-schedule-time input,.ph-skin .ph-new-post .ph-schedule-time select{height:36px;min-height:36px;padding:6px 8px;border:1px solid #d5dce3;border-radius:7px;box-shadow:none;background:white;color:#3f4c57;font-size:13px}.ph-skin .ph-new-post .ph-schedule-time input{width:108px!important}.ph-skin .ph-new-post .ph-schedule-time select{width:48px!important}.ph-skin .ph-new-post .ph-schedule-time .input-group{display:inline-flex;width:auto;border:1px solid #d5dce3;border-radius:7px;background:#fff}.ph-skin .ph-new-post .ph-schedule-time .input-group input{height:34px;min-height:34px;border:0!important}.ph-skin .ph-new-post .ph-schedule-time .input-group-btn{display:block;width:auto}.ph-skin .ph-new-post .ph-schedule-time .btn{height:34px;padding:7px 10px;border:0!important;border-radius:0 6px 6px 0;background:#eef1f4!important;color:#66737e!important;box-shadow:none}
@@ -1149,6 +1174,11 @@
 .ph-skin .ph-new-post .ph-published-cell{justify-self:end;grid-column:2;grid-row:1;font-size:12px}
 .ph-skin .ph-new-post .ph-published-cell a{display:inline-flex;align-items:center;gap:4px;min-height:32px;color:#65727d;text-decoration:none;border:0}
 .ph-skin .ph-new-post.ph-published-only .ph-time-tools{display:none!important}
+.ph-skin .ph-new-post .ph-editor-footer.ph-three-actions{grid-template-columns:minmax(90px,.8fr) repeat(2,minmax(0,1.5fr))}
+.ph-skin .ph-new-post .ph-editor-footer.ph-three-actions>button.ph-publish-now{order:2;grid-column:auto;background:var(--ph-yellow)!important;border-color:var(--ph-yellow)!important;color:#303a44}
+.ph-publish-now:disabled{opacity:.5;cursor:not-allowed}
+.ph-skin .ph-new-post .ph-three-actions>button[ng-click="ok()"]{background:#fff!important;border-color:#d9dee4!important}
+.ph-publish-now[hidden]{display:none!important}
 .ph-skin .ph-new-post.ph-existing-post .ph-editor-footer>button[ng-click="duplicate()"],.ph-skin .ph-new-post.ph-existing-post .ph-editor-footer>button[ng-click="remove()"]{grid-row:2;order:2;width:auto;min-height:28px;padding:4px 0;border:0;background:none;font-size:12px}
 .ph-skin .ph-new-post.ph-existing-post .ph-editor-footer>button[ng-click="duplicate()"]{grid-column:1;justify-self:start}
 .ph-skin .ph-new-post.ph-existing-post .ph-editor-footer>button[ng-click="remove()"]{grid-column:2;justify-self:end;color:#9a5550}
