@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMMplanner Helper
 // @namespace    https://smmplanner.com/
-// @version      3.4.1
+// @version      3.4.2
 // @updateURL    https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @description  Автовыбор страниц и копирование заголовка со всеми опубликованными ссылками.
@@ -16,7 +16,7 @@
   'use strict';
   if (window !== top || window.__postHelperV2) return;
   window.__postHelperV2 = true;
-  const version = '3.4.1';
+  const version = '3.4.2';
   let busy = false, editorSequence = 0;
   const installed = new WeakSet(), handled = new WeakSet();
   const existingPostIntents = new WeakMap();
@@ -468,7 +468,6 @@
       const text = clipboard.getData('text/plain');
       if (!text) return;
       const cleaned = trimSubscriptionFooter(text, readSettings(doc));
-      if (!cleaned.removed) return;
       let saved, insert;
       if (editor) {
         const selection = doc.defaultView.getSelection();
@@ -500,7 +499,8 @@
         insert = () => { field.value = before + cleaned.text + after; field.setSelectionRange(start + cleaned.text.length, start + cleaned.text.length); };
       }
       event.preventDefault(); event.stopImmediatePropagation();
-      discardUndo(); changeContent(insert); showUndo(saved);
+      discardUndo(); changeContent(insert);
+      if (cleaned.removed) showUndo(saved);
     }, true);
     function showUndo(saved) {
       snapshot = { ...saved, key: contentKey() };
@@ -920,9 +920,39 @@
     }
   }
 
+  function installDrop(doc) {
+    const forwarded = new WeakSet();
+    let active = null;
+    const clear = () => { active?.classList.remove('ph-file-drag'); active = null; };
+    for (const type of ['dragenter', 'dragover', 'drop']) doc.addEventListener(type, event => {
+      if (forwarded.has(event)) return;
+      const modal = modalOf(doc), transfer = event.dataTransfer;
+      const native = modal?.querySelector('form[ngf-drop]');
+      if (!native || !modal.contains(event.target) || !Array.from(transfer?.types || []).includes('Files') || typeof doc.defaultView.DragEvent !== 'function') { clear(); return; }
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (type === 'drop') {
+        clear();
+        const drop = new doc.defaultView.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer });
+        forwarded.add(drop); native.dispatchEvent(drop);
+      } else {
+        if (active !== modal) { clear(); active = modal; active.classList.add('ph-file-drag'); }
+        transfer.dropEffect = 'copy';
+      }
+    }, true);
+    doc.addEventListener('dragleave', event => {
+      if (!active) return;
+      const rect = active.getBoundingClientRect();
+      if (event.clientX <= rect.left || event.clientX >= rect.right || event.clientY <= rect.top || event.clientY >= rect.bottom) clear();
+    }, true);
+    doc.addEventListener('dragend', clear, true);
+    doc.addEventListener('keydown', event => { if (event.key === 'Escape') clear(); }, true);
+    doc.defaultView.addEventListener('blur', clear);
+  }
+
   function install(doc) {
     if (installed.has(doc)) return;
     installed.add(doc);
+    installDrop(doc);
     doc.addEventListener('pointerdown', () => doc.documentElement.classList.remove('ph-keyboard'), true);
     doc.addEventListener('keydown', event => { if (event.key === 'Tab') doc.documentElement.classList.add('ph-keyboard'); }, true);
     doc.defaultView.addEventListener('resize', () => styleNews(doc));
@@ -936,6 +966,7 @@
 .ph-copy,.ph-paste{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 14px;border:1px solid #d9dee4;border-radius:9px;background:#fff;color:#34414b;font:400 13px/1.4 system-ui,sans-serif;cursor:pointer;box-sizing:border-box}
 .ph-icon{width:18px;height:18px;flex:none}.ph-status,.ph-paste-status,.ph-note{font:400 12px/1.5 system-ui,sans-serif;color:#65727d}.ph-status:empty,.ph-paste-status:empty{display:none}.ph-copy:disabled,.ph-paste:disabled{opacity:.5;cursor:wait}.ph-copy:hover,.ph-paste:hover{background:#f3f5f7}.ph-copy:focus-visible,.ph-paste:focus-visible{outline:2px solid #7c8c9b;outline-offset:3px}.ph-undo-notice{display:flex;gap:8px;align-items:center}.ph-undo-notice button{font:inherit}
 .ph-paste-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.ph-file-drag .modal-content::after{content:"";position:absolute;inset:0;z-index:10;border:2px dashed #8795a3;border-radius:inherit;pointer-events:none;box-sizing:border-box}
 .ph-skin{--ph-paper:#fff;--ph-canvas:#f2f4f6;--ph-ink:#27323c;--ph-muted:#65727d;--ph-line:#e0e4e8;--ph-yellow:#ffe39a;background:var(--ph-canvas);color:var(--ph-ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .ph-skin body{font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ph-ink);background:var(--ph-canvas)}
 .ph-skin button,.ph-skin input,.ph-skin select,.ph-skin textarea{font-family:inherit}
