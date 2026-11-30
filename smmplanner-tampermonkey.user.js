@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMMplanner Helper
 // @namespace    https://smmplanner.com/
-// @version      3.5.1
+// @version      3.5.2
 // @updateURL    https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @description  Автовыбор страниц и копирование заголовка со всеми опубликованными ссылками.
@@ -16,7 +16,7 @@
   'use strict';
   if (window !== top || window.__postHelperV2) return;
   window.__postHelperV2 = true;
-  const version = '3.5.1';
+  const version = '3.5.2';
   let busy = false, editorSequence = 0;
   const installed = new WeakSet(), handled = new WeakSet();
   const existingPostIntents = new WeakMap();
@@ -909,6 +909,15 @@
         style.textContent = '*{box-shadow:none!important;filter:none!important}'; support.head.append(style);
       }
       const style = support?.querySelector('#ph-support-style'); if (style) style.disabled = !enabled;
+      for (const node of support?.querySelectorAll('.container') || []) {
+        if (enabled) {
+          for (const property of ['box-shadow', 'filter']) {
+            if (node.style.getPropertyValue(property) !== 'none') node.style.setProperty(property, 'none', 'important');
+          }
+        } else {
+          node.style.removeProperty('box-shadow'); node.style.removeProperty('filter');
+        }
+      }
     } catch { /* Third-party frames may deny access. */ }
   }
 
@@ -1268,7 +1277,8 @@
 .ph-shell-skin .ph-clean-header button{color:#526575!important;box-shadow:none!important}
 .ph-shell-skin .ph-clean-header button.MuiButton-outlined{border-color:#c2cfdc!important;background:transparent!important;border-radius:9px!important}
 .ph-shell-skin .ph-clean-header .MuiAvatar-root{background:#d8e0eb!important;color:#40566b!important}
-.ph-shell-skin .ph-clean-nav{background:#f2f4f6!important;color:#526575!important;border-right:1px solid #d9e1eb}
+.ph-shell-skin,.ph-shell-skin body{background:#f2f4f6!important}
+.ph-shell-skin .ph-clean-nav{background:#f2f4f6!important;color:#526575!important;border-right:0!important}
 .ph-shell-skin .ph-clean-header>[class^="_header__content_"]{box-sizing:border-box;width:100%;max-width:none;margin-inline:0;padding-left:var(--ph-header-left,24px)!important;padding-right:var(--ph-header-right,24px)!important}
 .ph-shell-skin.ph-form-open,.ph-shell-skin.ph-form-open body{overflow:hidden!important;overscroll-behavior:none}
 .ph-shell-skin [id^="carrotquest"],.ph-shell-skin #carrot-messenger-collapsed-frame{box-shadow:none!important;filter:none!important}
