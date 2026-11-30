@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMMplanner Helper
 // @namespace    https://smmplanner.com/
-// @version      3.5.0
+// @version      3.5.1
 // @updateURL    https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @description  Автовыбор страниц и копирование заголовка со всеми опубликованными ссылками.
@@ -16,7 +16,7 @@
   'use strict';
   if (window !== top || window.__postHelperV2) return;
   window.__postHelperV2 = true;
-  const version = '3.5.0';
+  const version = '3.5.1';
   let busy = false, editorSequence = 0;
   const installed = new WeakSet(), handled = new WeakSet();
   const existingPostIntents = new WeakMap();
@@ -891,6 +891,25 @@
     const nav = menu?.parentElement?.parentElement?.parentElement?.parentElement;
     if (nav?.querySelector('a[href]')) nav.classList.add('ph-clean-nav');
     document.documentElement.classList.toggle('ph-shell-skin', enabled);
+    const header = document.querySelector('.ph-clean-header>[class^="_header__content_"]');
+    const list = activeDoc?.querySelector('.l-post-list'), frame = activeDoc?.defaultView?.frameElement;
+    if (enabled && header && list && frame) {
+      const a = header.getBoundingClientRect(), b = frame.getBoundingClientRect(), c = list.getBoundingClientRect();
+      const padding = activeDoc.defaultView.getComputedStyle(list);
+      const left = Math.max(16, b.left + c.left + parseFloat(padding.paddingLeft) - a.left);
+      const right = Math.max(16, a.right - b.left - c.right + parseFloat(padding.paddingRight));
+      for (const [name, value] of [['--ph-header-left', left], ['--ph-header-right', right]]) {
+        const next = `${Math.round(value)}px`; if (header.style.getPropertyValue(name) !== next) header.style.setProperty(name, next);
+      }
+    }
+    try {
+      const support = document.querySelector('#carrot-messenger-collapsed-frame')?.contentDocument;
+      if (support?.head && !support.querySelector('#ph-support-style')) {
+        const style = support.createElement('style'); style.id = 'ph-support-style';
+        style.textContent = '*{box-shadow:none!important;filter:none!important}'; support.head.append(style);
+      }
+      const style = support?.querySelector('#ph-support-style'); if (style) style.disabled = !enabled;
+    } catch { /* Third-party frames may deny access. */ }
   }
 
   const copyPlacement = new WeakMap();
@@ -1081,6 +1100,9 @@
 .ph-skin .modal:has(.ph-new-post){display:flex!important;align-items:center;justify-content:center;padding:20px!important;overflow:auto!important}
 .ph-skin .ph-new-post{position:relative!important;inset:auto!important;transform:none!important;width:100%!important;max-width:680px!important;margin:0!important;box-sizing:border-box}
 .ph-skin .ph-new-post .modal-content{display:flex;flex-direction:column;max-height:calc(100dvh - 40px);padding:0;border:0!important;border-radius:16px!important;background:#fff!important;box-shadow:0 18px 64px #1f29372b;overflow:hidden}
+.ph-skin .ph-new-post .modal-content>.postproject-form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;max-height:inherit;overflow:hidden}
+.ph-skin:has(body.modal-open),.ph-skin:has(body.modal-open) body{overflow:hidden!important;overscroll-behavior:none}
+.ph-skin .ph-new-post .modal-body{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .ph-skin .ph-new-post .modal-header{position:relative;display:flex;align-items:center;justify-content:flex-end;flex:none;height:42px;min-height:42px;margin:0;padding:0 12px!important;border:0!important;background:#fff!important}.ph-skin .ph-new-post .modal-title{display:none!important}
 .ph-skin .ph-new-post .ph-editor-close{position:relative!important;display:flex!important;align-items:center;justify-content:center;width:36px;height:36px;margin:0!important;padding:8px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#697781!important;font-size:0;line-height:1!important;opacity:1;cursor:pointer}.ph-skin .ph-new-post .ph-editor-close:hover{background:#f2f4f6!important}.ph-skin .ph-new-post .ph-editor-close::before,.ph-skin .ph-new-post .ph-editor-close::after{content:""!important;position:absolute;left:9px;top:17px;width:18px;height:1.5px;background:currentColor;transform:rotate(45deg)}.ph-skin .ph-new-post .ph-editor-close::after{transform:rotate(-45deg)}.ph-skin .ph-new-post .ph-editor-close>*{display:none}
 .ph-skin .ph-new-post .ph-editor-close::before,.ph-skin .ph-new-post .ph-editor-close::after{opacity:1!important;visibility:visible!important;display:block!important;background:#697781!important;border:0!important}
@@ -1246,7 +1268,10 @@
 .ph-shell-skin .ph-clean-header button{color:#526575!important;box-shadow:none!important}
 .ph-shell-skin .ph-clean-header button.MuiButton-outlined{border-color:#c2cfdc!important;background:transparent!important;border-radius:9px!important}
 .ph-shell-skin .ph-clean-header .MuiAvatar-root{background:#d8e0eb!important;color:#40566b!important}
-.ph-shell-skin .ph-clean-nav{background:#eef1f6!important;color:#526575!important;border-right:1px solid #d9e1eb}
+.ph-shell-skin .ph-clean-nav{background:#f2f4f6!important;color:#526575!important;border-right:1px solid #d9e1eb}
+.ph-shell-skin .ph-clean-header>[class^="_header__content_"]{box-sizing:border-box;width:100%;max-width:none;margin-inline:0;padding-left:var(--ph-header-left,24px)!important;padding-right:var(--ph-header-right,24px)!important}
+.ph-shell-skin.ph-form-open,.ph-shell-skin.ph-form-open body{overflow:hidden!important;overscroll-behavior:none}
+.ph-shell-skin [id^="carrotquest"],.ph-shell-skin #carrot-messenger-collapsed-frame{box-shadow:none!important;filter:none!important}
 .ph-shell-skin .ph-clean-nav div,.ph-shell-skin .ph-clean-nav button,.ph-shell-skin .ph-clean-nav span{background-color:transparent!important;color:inherit!important}
 .ph-shell-skin .ph-clean-nav .tabler-icon-menu-2{stroke:#526575!important}
 .ph-shell-skin .ph-clean-nav,.ph-shell-skin .ph-clean-nav *,.ph-shell-skin .ph-clean-nav::before,.ph-shell-skin .ph-clean-nav::after{box-shadow:none!important;filter:none!important}
