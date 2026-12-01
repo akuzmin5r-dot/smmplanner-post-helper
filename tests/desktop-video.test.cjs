@@ -1,0 +1,22 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.join(__dirname,'..','smmplanner-tampermonkey.user.js'),'utf8');
+const sandbox={};
+vm.runInNewContext(source.slice(source.indexOf('  function isVideoAttachment('),source.indexOf('  function syncVideoTitle('))+';this.assign=assignVideoTitles;',sandbox);
+const videos=Array.from({length:4},(_,i)=>({id:i+1,file:{type:'video/mp4'},name:'upload_'+i+'_file'}));
+const photo={id:5,file:{type:'image/jpeg'}};
+const project={caption:'',pictures:[...videos,photo]},state={last:null,manual:false};
+assert.equal(sandbox.assign(project,'Headline',state),4);
+assert(videos.every(v=>v.video_title==='Headline'));
+assert(!('video_title' in photo));
+// Matches the payload shape used by the native old editor after uploads finish.
+const payload=project.pictures.map(p=>({id:p.id,...(p.video_title?{video_title:p.video_title}:{})}));
+assert(payload.slice(0,4).every(p=>p.video_title==='Headline'));
+assert.equal(sandbox.assign(project,'New headline',state),4);
+assert(videos.every(v=>v.video_title==='New headline'));
+project.caption='Manual title';sandbox.assign(project,'Another auto title',state);
+assert(videos.every(v=>v.video_title==='Manual title'));
+project.pictures.push({mimetype:'video/webm',id:6});sandbox.assign(project,'Ignored',state);
+assert.equal(project.pictures.at(-1).video_title,'Manual title');
+const restored={caption:'Headline',pictures:[{mimetype:'video/mp4'}]};
+sandbox.assign(restored,'Headline',{last:null,manual:false});assert.equal(restored.pictures[0].video_title,'Headline');
+console.log('PASS: desktop video_title is present in every video payload, photos untouched, edits and manual titles propagated');

@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         SMMplanner Helper
 // @namespace    https://smmplanner.com/
-// @version      3.6.0
+// @version      3.6.1
 // @updateURL    https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/akuzmin5r-dot/smmplanner-post-helper/main/smmplanner-tampermonkey.user.js
 // @description  Автовыбор страниц и копирование заголовка со всеми опубликованными ссылками.
 // @match        https://smmplanner.com/home/*
 // @noframes
 // @run-at       document-idle
-// @sandbox      DOM
+// @sandbox      raw
 // @grant        none
 // ==/UserScript==
 
@@ -16,7 +16,7 @@
   'use strict';
   if (window !== top || window.__postHelperV2) return;
   window.__postHelperV2 = true;
-  const version = '3.6.0';
+  const version = '3.6.1';
   let busy = false, editorSequence = 0;
   const installed = new WeakSet(), handled = new WeakSet();
   const existingPostIntents = new WeakMap();
@@ -359,6 +359,21 @@
     return Array.from(clean).slice(0, 255).join('').trimEnd();
   }
   const videoTitles = new WeakMap();
+  function isVideoAttachment(picture) {
+    return [picture.file?.type, picture.mimetype, picture.mime_type, picture.mime, picture.type].some(value => typeof value === 'string' && value.startsWith('video/'));
+  }
+  function assignVideoTitles(project, title, state) {
+    const videos = project.pictures.filter(isVideoAttachment);
+    if (!videos.length) return 0;
+    const current = String(project.caption || '');
+    if (state.last === null ? !!current && current !== title : current !== state.last) state.manual = true;
+    const value = state.manual ? current : title;
+    project.caption = value;
+    // The native serializer submits picture.video_title, not just project.caption.
+    for (const picture of videos) picture.video_title = value;
+    state.last = value;
+    return videos.length;
+  }
   function syncVideoTitle(doc, modal) {
     let state = videoTitles.get(modal);
     if (!state) {
@@ -368,22 +383,30 @@
           queueMicrotask(() => { if (modal.isConnected) syncVideoTitle(doc, modal); });
       });
     }
-    if (readSettings(doc).autoVideoTitle === false) return;
-    const field = modal.querySelector('input[ng-model="project.caption"]');
-    const text = modal.querySelector('emoji-input[ng-model="project.text"] textarea,textarea[ng-model="project.text"]');
+    if (readSettings(doc).autoVideoTitle === false) return true;
     // This native cover control is shown only for videos, not photos or GIFs.
     const video = modal.querySelector('button[ngf-change="onCoverSelect($files, picture)"]:not(.ng-hide)');
-    if (!field || !text || !video) return;
-    if (state.manual) return;
-    if (state.last === null ? !!field.value : field.value !== state.last) { state.manual = true; return; }
+    if (!video) return true;
     // Leave the video editor alone while the user edits a title or a cover.
-    if (doc.querySelector('input[ng-model="videoTitle"]')) return;
-    const title = videoTitleOf(text.value);
-    if (title === field.value) return;
-    state.last = title;
-    field.value = title;
-    field.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
-    field.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }));
+    if (doc.querySelector('input[ng-model="videoTitle"]')) return true;
+    const form = modal.querySelector('.postproject-form');
+    const scope = doc.defaultView.angular?.element(form).scope();
+    if (!scope?.project || !Array.isArray(scope.project.pictures)) {
+      videoTitleWarning(doc, modal, 'Автозаголовок видео недоступен. Перезагрузите страницу или отключите его в настройках.');
+      return false;
+    }
+    const title = videoTitleOf(scope.project.text);
+    const update = () => assignVideoTitles(scope.project, title, state);
+    if (scope.$root.$$phase) update(); else scope.$apply(update);
+    const expected = state.manual ? String(scope.project.caption || '') : title;
+    const ok = scope.project.pictures.filter(isVideoAttachment).every(picture => picture.video_title === expected);
+    videoTitleWarning(doc, modal, ok ? '' : 'Не удалось установить название видео. Отправка остановлена.');
+    return ok;
+  }
+  function videoTitleWarning(doc, modal, message) {
+    let node = modal.querySelector('.ph-video-title-warning');
+    if (!node && message) { node = doc.createElement('div'); node.className = 'ph-video-title-warning'; node.setAttribute('role', 'alert'); modal.querySelector('.ph-media-tools')?.before(node); }
+    if (node) { if (node.textContent !== message) node.textContent = message; node.hidden = !message; }
   }
 
   function addPaste(doc, modal) {
@@ -1067,6 +1090,16 @@
     installDrop(doc);
     doc.addEventListener('pointerdown', () => doc.documentElement.classList.remove('ph-keyboard'), true);
     doc.addEventListener('keydown', event => { if (event.key === 'Tab') doc.documentElement.classList.add('ph-keyboard'); }, true);
+    doc.addEventListener('click', event => {
+      const submit = event.target.closest?.('.modal-footer button[ng-click="ok()"]');
+      const modal = submit?.closest('.modal-dialog');
+      if (modal && newModal(doc) === modal) {
+        let ready = false;
+        try { ready = syncVideoTitle(doc, modal); }
+        catch { videoTitleWarning(doc, modal, 'Ошибка автозаголовка видео. Отправка остановлена.'); }
+        if (!ready) { event.preventDefault(); event.stopImmediatePropagation(); }
+      }
+    }, true);
     doc.defaultView.addEventListener('resize', () => styleNews(doc));
     doc.addEventListener('click', event => {
       if (event.target.closest?.('[ng-click="newPostProject()"],[ng-click="duplicate()"]')) existingPostIntents.delete(doc);
@@ -1078,6 +1111,7 @@
 .ph-copy,.ph-paste{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 14px;border:1px solid #d9dee4;border-radius:9px;background:#fff;color:#34414b;font:400 13px/1.4 system-ui,sans-serif;cursor:pointer;box-sizing:border-box}
 .ph-icon{width:18px;height:18px;flex:none}.ph-status,.ph-paste-status,.ph-note{font:400 12px/1.5 system-ui,sans-serif;color:#65727d}.ph-status:empty,.ph-paste-status:empty{display:none}.ph-copy:disabled,.ph-paste:disabled{opacity:.5;cursor:wait}.ph-copy:hover,.ph-paste:hover{background:#f3f5f7}.ph-copy:focus-visible,.ph-paste:focus-visible{outline:2px solid #7c8c9b;outline-offset:3px}.ph-undo-notice{display:flex;gap:8px;align-items:center}.ph-undo-notice button{font:inherit}
 .ph-paste-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.ph-video-title-warning{padding:10px 12px;margin:8px 0;border:1px solid #d5b9aa;border-radius:8px;color:#793f26;font:400 13px/1.5 system-ui,sans-serif}.ph-video-title-warning[hidden]{display:none}
 .ph-poll-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
 .ph-file-drag .modal-content::after{content:"";position:absolute;inset:0;z-index:10;border:2px dashed #8795a3;border-radius:inherit;pointer-events:none;box-sizing:border-box}
 .ph-skin{--ph-paper:#fff;--ph-canvas:#f2f4f6;--ph-ink:#27323c;--ph-muted:#65727d;--ph-line:#e0e4e8;--ph-yellow:#ffe39a;background:var(--ph-canvas);color:var(--ph-ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
