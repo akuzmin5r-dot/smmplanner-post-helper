@@ -1,0 +1,20 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.join(__dirname,'..','smmplanner-mobile.user.js'),'utf8');
+const sandbox={prefs:()=>({autoVideoTitle:true})};
+const title=source.slice(source.indexOf('  function videoTitleOf('),source.indexOf('  function rowOf('));
+const auto=source.slice(source.indexOf('  function autoVideo('),source.indexOf('  function parsePoll('));
+vm.runInNewContext(title+auto+';this.update=autoVideo;',sandbox);
+const form={text:'🚤 Phone headline\n\nBody',media:Array.from({length:4},(_,i)=>({uid:String(i),type:'video'}))};
+form.media.push({uid:'photo',type:'image'});
+const ctx={state:{form},actions:{updateForm:fn=>fn(form)}},state={titles:new Map()};
+sandbox.update(state,ctx);
+// Current new editor maps media.title into uploads.video_title after upload IDs are assigned.
+const payload=form.media.map((m,i)=>({id:i+1,...(m.type==='video'?{video_title:m.title||undefined}:{})}));
+assert(payload.slice(0,4).every(p=>p.video_title==='Phone headline'));
+assert(!('video_title' in payload[4]));
+form.media[0].title='Manual title';form.text='New headline\n\nBody';sandbox.update(state,ctx);
+assert.equal(form.media[0].title,'Manual title');
+assert(form.media.slice(1,4).every(m=>m.title==='New headline'));
+ctx.state.existingPostProject={id:1};form.text='Existing post';sandbox.update(state,ctx);
+assert.equal(form.media[1].title,'New headline');
+console.log('PASS: phone media.title produces video_title payloads for all videos; manual titles, photos and existing posts preserved');
